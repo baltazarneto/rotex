@@ -11,6 +11,7 @@ import com.example.data.AudioMetadata
 import com.example.data.CutSegment
 import com.example.data.ExportState
 import com.example.data.LoadUiState
+import com.example.data.LocalRoteiroStore
 import com.example.data.NarrationFormat
 import com.example.data.PresetLanguages
 import com.example.data.PresetVibes
@@ -41,15 +42,17 @@ private const val TAG = "RoteiroViewModel"
 
 class RoteiroViewModel(
     private val uid: String,
+    private val isCloudMode: Boolean,
     private val appContext: Context,
-    private val repository: RoteiroRepository = RoteiroRepository(appContext),
     private val aiService: ViralAiService = ViralAiService()
 ) : ViewModel() {
 
+    private val repository: RoteiroRepository by lazy { RoteiroRepository(appContext) }
+    private val localStore: LocalRoteiroStore by lazy { LocalRoteiroStore(appContext) }
     private val editorEngine = VideoEditorEngine(appContext)
 
     val styleProfilesState: StateFlow<LoadUiState<List<StyleProfile>>> =
-        repository.observeStyleProfiles(uid)
+        (if (isCloudMode) repository.observeStyleProfiles(uid) else localStore.styleProfiles)
             .map<List<StyleProfile>, LoadUiState<List<StyleProfile>>> { LoadUiState.Success(it) }
             .catch { error ->
                 val fsError = generateSequence(error) { it.cause }
@@ -65,7 +68,7 @@ class RoteiroViewModel(
             )
 
     val projectsState: StateFlow<LoadUiState<List<VideoProject>>> =
-        repository.observeVideoProjects(uid)
+        (if (isCloudMode) repository.observeVideoProjects(uid) else localStore.videoProjects)
             .map<List<VideoProject>, LoadUiState<List<VideoProject>>> { LoadUiState.Success(it) }
             .catch { error ->
                 val fsError = generateSequence(error) { it.cause }
@@ -245,7 +248,7 @@ class RoteiroViewModel(
                     optionalTranscript = optionalTranscript.trim(),
                     targetLanguage = targetLanguage.ifBlank { _selectedLanguage.value }
                 )
-                val saveResult = repository.saveStyleProfile(learned)
+                val saveResult = saveStyleProfileData(learned)
                 saveResult.fold(
                     onSuccess = { newId ->
                         _selectedStyleProfile.value = learned.copy(id = newId)
@@ -272,7 +275,7 @@ class RoteiroViewModel(
 
     fun deleteStyleProfile(profileId: String) {
         viewModelScope.launch {
-            repository.deleteStyleProfile(profileId).fold(
+            deleteStyleProfileData(profileId).fold(
                 onSuccess = {
                     if (_selectedStyleProfile.value?.id == profileId) {
                         _selectedStyleProfile.value = null
@@ -324,7 +327,7 @@ class RoteiroViewModel(
                     estimatedNarrationSeconds = generated.estimatedNarrationSeconds
                 )
 
-                val saveResult = repository.saveVideoProject(project)
+                val saveResult = saveVideoProjectData(project)
                 saveResult.fold(
                     onSuccess = { newId ->
                         _activeProject.value = project.copy(id = newId)
@@ -334,7 +337,8 @@ class RoteiroViewModel(
                     },
                     onFailure = { err ->
                         _activeProject.value = project
-                        _errorMessage.value = "Roteiro criado, mas não foi possível salvar na nuvem: ${err.localizedMessage}"
+                        val targetLabel = if (isCloudMode) "na nuvem" else "no aparelho"
+                        _errorMessage.value = "Roteiro criado, mas não foi possível salvar $targetLabel: ${err.localizedMessage}"
                     }
                 )
             } catch (e: TimeoutCancellationException) {
@@ -487,10 +491,14 @@ class RoteiroViewModel(
     fun saveActiveProjectEdits() {
         val current = _activeProject.value ?: return
         viewModelScope.launch {
-            repository.saveVideoProject(current).fold(
+            saveVideoProjectData(current).fold(
                 onSuccess = { id ->
                     _activeProject.value = current.copy(id = id)
-                    _feedbackMessage.value = "Alterações salvas na nuvem!"
+                    _feedbackMessage.value = if (isCloudMode) {
+                        "Alterações salvas na nuvem!"
+                    } else {
+                        "Alterações salvas no aparelho!"
+                    }
                 },
                 onFailure = {
                     _errorMessage.value = it.localizedMessage ?: "Falha ao salvar alterações."
@@ -501,7 +509,7 @@ class RoteiroViewModel(
 
     fun deleteProject(projectId: String) {
         viewModelScope.launch {
-            repository.deleteVideoProject(projectId).fold(
+            deleteVideoProjectData(projectId).fold(
                 onSuccess = {
                     if (_activeProject.value?.id == projectId) {
                         _activeProject.value = null
@@ -576,9 +584,21 @@ class RoteiroViewModel(
         }
     }
 
+    private suspend fun saveStyleProfileData(profile: StyleProfile): Result<String> =
+        if (isCloudMode) repository.saveStyleProfile(profile) else localStore.saveStyleProfile(profile)
+
+    private suspend fun deleteStyleProfileData(profileId: String): Result<Unit> =
+        if (isCloudMode) repository.deleteStyleProfile(profileId) else localStore.deleteStyleProfile(profileId)
+
+    private suspend fun saveVideoProjectData(project: VideoProject): Result<String> =
+        if (isCloudMode) repository.saveVideoProject(project) else localStore.saveVideoProject(project)
+
+    private suspend fun deleteVideoProjectData(projectId: String): Result<Unit> =
+        if (isCloudMode) repository.deleteVideoProject(projectId) else localStore.deleteVideoProject(projectId)
+
     private suspend fun saveActiveProjectSilent(project: VideoProject) {
         if (project.title.isBlank()) return
-        repository.saveVideoProject(project).onSuccess { id ->
+        saveVideoProjectData(project).onSuccess { id ->
             if (_activeProject.value?.id.isNullOrBlank()) {
                 _activeProject.value = _activeProject.value?.copy(id = id)
             }

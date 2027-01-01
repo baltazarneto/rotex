@@ -23,9 +23,12 @@ import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +39,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -56,13 +60,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.LOCAL_MODE_UID
 import com.example.data.LoadUiState
 import com.example.data.StudioTab
+import com.example.data.onGoogleSignInClicked
 import com.example.data.signOut
 import com.example.firebase.configureAppCheck
 import com.example.ui.RoteiroViewModel
 import com.example.ui.components.BannerMessage
-import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.EditorScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.StudioScreen
@@ -101,21 +106,31 @@ private fun RoteiroLabAppRoot() {
     }
 
     val user = currentUser
-    if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
-    } else {
-        key(user.uid) {
-            AuthenticatedStudioShell(uid = user.uid)
-        }
+    val sessionUid = user?.uid ?: LOCAL_MODE_UID
+    val isCloudMode = user != null
+
+    key(sessionUid) {
+        StudioShell(
+            uid = sessionUid,
+            isCloudMode = isCloudMode,
+            userEmail = user?.email,
+            onAuthChanged = { currentUser = Firebase.auth.currentUser }
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AuthenticatedStudioShell(uid: String) {
+private fun StudioShell(
+    uid: String,
+    isCloudMode: Boolean,
+    userEmail: String?,
+    onAuthChanged: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    var showCloudDialog by remember { mutableStateOf(false) }
 
     val viewModel: RoteiroViewModel = viewModel(
         key = uid,
@@ -123,6 +138,7 @@ private fun AuthenticatedStudioShell(uid: String) {
             initializer {
                 RoteiroViewModel(
                     uid = uid,
+                    isCloudMode = isCloudMode,
                     appContext = context.applicationContext
                 )
             }
@@ -152,6 +168,40 @@ private fun AuthenticatedStudioShell(uid: String) {
         BackHandler { viewModel.selectTab(StudioTab.STUDIO) }
     }
 
+    if (showCloudDialog) {
+        AlertDialog(
+            onDismissRequest = { showCloudDialog = false },
+            title = { Text("Backup na nuvem (opcional)") },
+            text = {
+                Text(
+                    "Você já pode usar tudo sem conta — seus roteiros e estilos ficam salvos neste aparelho. Conecte uma conta Google apenas se quiser sincronizar na nuvem."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showCloudDialog = false
+                        onGoogleSignInClicked(
+                            context = context,
+                            credentialManager = credentialManager,
+                            onAuthSuccess = { onAuthChanged() },
+                            onAuthError = { msg -> viewModel.showFeedback(msg) },
+                            scope = scope
+                        )
+                    },
+                    modifier = Modifier.testTag("optional_google_signin_button")
+                ) {
+                    Text("Conectar Google")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCloudDialog = false }) {
+                    Text("Continuar sem conta")
+                }
+            }
+        )
+    }
+
     val availableStyles = (stylesState as? LoadUiState.Success)?.data.orEmpty()
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -168,23 +218,41 @@ private fun AuthenticatedStudioShell(uid: String) {
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
-                                text = activeTab.labelPt,
+                                text = if (isCloudMode && !userEmail.isNullOrBlank()) {
+                                    "${activeTab.labelPt} • Nuvem"
+                                } else {
+                                    activeTab.labelPt
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
                     },
                     actions = {
-                        IconButton(
-                            onClick = {
-                                signOut(credentialManager, scope)
-                            },
-                            modifier = Modifier.testTag("sign_out_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.Logout,
-                                contentDescription = "Sair da conta"
-                            )
+                        if (isCloudMode) {
+                            IconButton(
+                                onClick = {
+                                    signOut(credentialManager, scope) {
+                                        onAuthChanged()
+                                    }
+                                },
+                                modifier = Modifier.testTag("sign_out_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.Logout,
+                                    contentDescription = "Desconectar da nuvem"
+                                )
+                            }
+                        } else {
+                            IconButton(
+                                onClick = { showCloudDialog = true },
+                                modifier = Modifier.testTag("cloud_sync_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CloudUpload,
+                                    contentDescription = "Sincronizar com conta Google (opcional)"
+                                )
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(

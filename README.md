@@ -8,7 +8,7 @@ Aplicativo Android (Kotlin + Jetpack Compose + Material 3) para criadores de You
 - **Análise de Vídeo & Recomendação de Duração:** analisa os quadros e o tempo real do vídeo da galeria para indicar automaticamente se a história rende melhor em formato **Curto** ou **Longo**, com estimativa de tempo de fala.
 - **Narração Viral Multilíngue:** gera ganchos de impacto, roteiro completo, títulos alternativos, descrição SEO, conceito de thumbnail e tags em qualquer idioma (com modo teleprompter integrado).
 - **Editor de Vídeo com Cortes (Media3 Transformer):** ajuste cortes por tempo e fala, faça upload do áudio da narração da galeria (`audio/*`), escolha manter ou mutar o áudio original, ajuste automaticamente os cortes à duração do áudio e exporte em MP4.
-- **Biblioteca na Nuvem:** estilos estudados e projetos salvos sincronizados com Firebase Firestore e login Google (Jetpack Credential Manager).
+- **Acesso Direto (sem login obrigatório):** entra direto no Estúdio e salva estilos e projetos localmente no aparelho, com sincronização opcional na nuvem via conta Google (Firebase Firestore + Credential Manager).
 
 ## Permissões e Privacidade
 

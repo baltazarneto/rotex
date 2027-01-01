@@ -184,7 +184,7 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { deleteCandidate = null },
             title = { Text("Excluir projeto?") },
-            text = { Text("O roteiro \"${proj.title}\" será removido da sua conta.") },
+            text = { Text("O roteiro \"${proj.title}\" será removido permanentemente.") },
             confirmButton = {
                 TextButton(onClick = {
                     onDeleteProject(proj.id)
