@@ -1,0 +1,152 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidStringList(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxItems &&
+        (data[field].size() == 0 || data[field][0] is string)
+      );
+    }
+
+    function isValidStyleProfile(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.language is string && data.language.size() >= 1 && data.language.size() <= 40 &&
+        isValidOptionalString(data, 'sourceLabel', 120) &&
+        isValidOptionalString(data, 'hookFormula', 600) &&
+        isValidOptionalString(data, 'pacingStyle', 600) &&
+        isValidOptionalString(data, 'narrativeStructure', 1200) &&
+        isValidOptionalString(data, 'toneOfVoice', 600) &&
+        isValidOptionalString(data, 'ctaPattern', 500) &&
+        isValidStringList(data, 'viralRules', 12) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidVideoProject(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.language is string && data.language.size() >= 1 && data.language.size() <= 40 &&
+        data.status in ['DRAFT', 'SCRIPTED', 'AUDIO_ADDED', 'EXPORTED'] &&
+        data.sourceDurationMs is int && data.sourceDurationMs >= 0 && data.sourceDurationMs <= 36000000 &&
+        data.keepOriginalAudio is bool &&
+        isValidStringList(data, 'altTitles', 6) &&
+        isValidOptionalString(data, 'styleProfileName', 80) &&
+        isValidOptionalString(data, 'sourceVideoUri', 600) &&
+        isValidOptionalString(data, 'narrationAudioUri', 600) &&
+        isValidOptionalString(data, 'exportedVideoUri', 600) &&
+        isValidOptionalString(data, 'hookText', 1000) &&
+        isValidOptionalString(data, 'fullNarration', 15000) &&
+        isValidOptionalString(data, 'descriptionSeo', 3000) &&
+        isValidOptionalString(data, 'thumbnailConcept', 800) &&
+        isValidStringList(data, 'tags', 20) &&
+        (!('narrationFormat' in data) || data.narrationFormat in ['AUTO', 'CURTA', 'LONGA']) &&
+        isValidOptionalString(data, 'formatReason', 500) &&
+        (!('estimatedNarrationSeconds' in data) || (data.estimatedNarrationSeconds is int && data.estimatedNarrationSeconds >= 0 && data.estimatedNarrationSeconds <= 36000)) &&
+        (!('segments' in data) || (
+          data.segments is list &&
+          data.segments.size() <= 40 &&
+          (data.segments.size() == 0 || data.segments[0] is map)
+        )) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/styleProfiles/{profileId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(profileId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(profileId) &&
+        incoming().keys().hasAll(['userId', 'name', 'language', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'userId', 'name', 'sourceLabel', 'language', 'hookFormula',
+          'pacingStyle', 'narrativeStructure', 'toneOfVoice', 'ctaPattern',
+          'viralRules', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidStyleProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(profileId) &&
+        isValidStyleProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'sourceLabel', 'language', 'hookFormula',
+          'pacingStyle', 'narrativeStructure', 'toneOfVoice', 'ctaPattern',
+          'viralRules', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(profileId);
+    }
+
+    match /users/{userId}/videoProjects/{projectId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(projectId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(projectId) &&
+        incoming().keys().hasAll([
+          'userId', 'title', 'language', 'status',
+          'sourceDurationMs', 'keepOriginalAudio', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'title', 'altTitles', 'language', 'styleProfileName',
+          'sourceVideoUri', 'sourceDurationMs', 'narrationAudioUri', 'exportedVideoUri',
+          'hookText', 'fullNarration', 'descriptionSeo', 'thumbnailConcept',
+          'tags', 'segments', 'status', 'keepOriginalAudio',
+          'narrationFormat', 'formatReason', 'estimatedNarrationSeconds',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidVideoProject(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(projectId) &&
+        isValidVideoProject(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'altTitles', 'language', 'styleProfileName',
+          'sourceVideoUri', 'sourceDurationMs', 'narrationAudioUri', 'exportedVideoUri',
+          'hookText', 'fullNarration', 'descriptionSeo', 'thumbnailConcept',
+          'tags', 'segments', 'status', 'keepOriginalAudio',
+          'narrationFormat', 'formatReason', 'estimatedNarrationSeconds',
+          'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(projectId);
+    }
+  }
+}

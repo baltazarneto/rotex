@@ -1,0 +1,6 @@
+{
+  "name": "RoteiroLab",
+  "description": "Estúdio com IA para gerar ideias, títulos, ganchos, roteiros e SEO para YouTube.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

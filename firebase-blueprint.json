@@ -1,0 +1,64 @@
+{
+  "entities": {
+    "StyleProfile": {
+      "title": "StyleProfile",
+      "description": "Viral storytelling DNA extracted from a reference YouTube video uploaded from gallery.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Profile name (1-80 chars)." },
+        "sourceLabel": { "type": "string", "description": "Reference source label or filename." },
+        "language": { "type": "string", "description": "Target language label." },
+        "hookFormula": { "type": "string", "description": "Opening hook pattern." },
+        "pacingStyle": { "type": "string", "description": "Cut rhythm and pacing pattern." },
+        "narrativeStructure": { "type": "string", "description": "Story arc and retention blueprint." },
+        "toneOfVoice": { "type": "string", "description": "Vocal and emotional tone." },
+        "ctaPattern": { "type": "string", "description": "Call-to-action closing pattern." },
+        "viralRules": { "type": "array", "description": "Up to 12 concise viral storytelling rules." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "name", "language", "createdAt", "updatedAt"]
+    },
+    "VideoProject": {
+      "title": "VideoProject",
+      "description": "Analyzed gallery video with viral narration script, SEO kit, and editable cut segments.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Main video title (1-120 chars)." },
+        "altTitles": { "type": "array", "description": "Up to 6 alternative high-CTR titles." },
+        "language": { "type": "string", "description": "Narration script language." },
+        "styleProfileName": { "type": "string", "description": "Applied viral style profile name." },
+        "sourceVideoUri": { "type": "string", "description": "Optional device content URI for picked source video." },
+        "sourceDurationMs": { "type": "integer", "description": "Source video duration in milliseconds." },
+        "narrationAudioUri": { "type": "string", "description": "Optional device content URI for uploaded narration audio." },
+        "exportedVideoUri": { "type": "string", "description": "Optional device content URI for exported MP4 video." },
+        "hookText": { "type": "string", "description": "High-retention opening hook." },
+        "fullNarration": { "type": "string", "description": "Complete viral narration script." },
+        "descriptionSeo": { "type": "string", "description": "SEO video description." },
+        "thumbnailConcept": { "type": "string", "description": "Thumbnail visual direction." },
+        "tags": { "type": "array", "description": "Up to 20 SEO tags." },
+        "segments": { "type": "array", "description": "Up to 40 timestamped cut segments with narration lines." },
+        "status": { "type": "string", "enum": ["DRAFT", "SCRIPTED", "AUDIO_ADDED", "EXPORTED"] },
+        "keepOriginalAudio": { "type": "boolean", "description": "Whether to preserve original video audio." },
+        "narrationFormat": { "type": "string", "enum": ["AUTO", "CURTA", "LONGA"], "description": "Selected or recommended narration length format." },
+        "formatReason": { "type": "string", "description": "Why CURTA or LONGA best fits the video duration and pacing." },
+        "estimatedNarrationSeconds": { "type": "integer", "description": "Estimated speaking time in seconds." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "language", "status", "sourceDurationMs", "keepOriginalAudio", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/styleProfiles/{profileId}": {
+      "schema": { "$ref": "StyleProfile" },
+      "description": "Per-user viral style profiles learned from reference videos."
+    },
+    "/users/{userId}/videoProjects/{projectId}": {
+      "schema": { "$ref": "VideoProject" },
+      "description": "Per-user video projects containing viral scripts, SEO metadata, and cut timelines."
+    }
+  }
+}
