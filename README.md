@@ -35,5 +35,6 @@ O projeto já inclui o workflow `.github/workflows/build-apk.yml`.
 1. Envie o código para o GitHub.
 2. Abra a aba **Actions** no repositório (o build inicia automaticamente no `push` para `main`/`master` ou pode ser disparado em **Run workflow**).
 3. Ao concluir, abra a execução e baixe o arquivo **`RoteiroLab-APK`** na seção **Artifacts**.
-4. *(Opcional)* Para manter o mesmo SHA-1 do login Google em builds no GitHub, cadastre o secret `DEBUG_KEYSTORE_BASE64` nas configurações do repositório.
+4. *(Opcional)* Se o arquivo `app/google-services.json` não estiver no repositório do GitHub, cadastre o secret `GOOGLE_SERVICES_JSON` (conteúdo JSON ou base64) nas configurações do repositório para que o login Google, Firestore e IA funcionem no APK gerado.
+5. *(Opcional)* Para manter o mesmo SHA-1 do login Google em builds no GitHub, cadastre o secret `DEBUG_KEYSTORE_BASE64` nas configurações do repositório.
 

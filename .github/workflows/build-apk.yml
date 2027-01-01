@@ -82,6 +82,123 @@ jobs:
             generate_fallback
           fi
 
+      - name: Preparar app/google-services.json
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          from pathlib import Path
+
+          PACKAGE = "com.aistudio.roteirolab.ytkmpz"
+          PLACEHOLDER_CLIENT_ID = "000000000000-ci-placeholder.apps.googleusercontent.com"
+          path = Path("app/google-services.json")
+          path.parent.mkdir(parents=True, exist_ok=True)
+
+          def make_client_entry():
+              return {
+                  "client_info": {
+                      "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                      "android_client_info": {"package_name": PACKAGE},
+                  },
+                  "oauth_client": [
+                      {"client_id": PLACEHOLDER_CLIENT_ID, "client_type": 3}
+                  ],
+                  "api_key": [{"current_key": "CI_BUILD_PLACEHOLDER_KEY"}],
+                  "services": {
+                      "appinvite_service": {
+                          "other_platform_oauth_client": [
+                              {"client_id": PLACEHOLDER_CLIENT_ID, "client_type": 3}
+                          ]
+                      }
+                  },
+              }
+
+          def make_placeholder_doc():
+              return {
+                  "project_info": {
+                      "project_number": "000000000000",
+                      "project_id": "ci-placeholder-project",
+                      "storage_bucket": "ci-placeholder-project.firebasestorage.app",
+                  },
+                  "client": [make_client_entry()],
+                  "configuration_version": "1",
+              }
+
+          def parse_secret(raw: str):
+              text = raw.strip()
+              try:
+                  return json.loads(text)
+              except json.JSONDecodeError:
+                  decoded = base64.b64decode("".join(text.split())).decode("utf-8")
+                  return json.loads(decoded)
+
+          secret_raw = os.environ.get("GOOGLE_SERVICES_JSON", "").strip()
+          source = "repository"
+          data = None
+
+          if secret_raw:
+              try:
+                  data = parse_secret(secret_raw)
+                  source = "secret GOOGLE_SERVICES_JSON"
+              except Exception as exc:
+                  print(f"::warning::Secret GOOGLE_SERVICES_JSON inválido ({exc}); tentando arquivo do repositório.")
+
+          if data is None and path.is_file():
+              try:
+                  data = json.loads(path.read_text(encoding="utf-8"))
+              except Exception as exc:
+                  print(f"::warning::app/google-services.json inválido ({exc}); usando configuração temporária apenas para compilar.")
+
+          if not isinstance(data, dict):
+              data = make_placeholder_doc()
+              path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+              print("::warning::app/google-services.json ausente no repositório. Usando placeholder temporário apenas para compilar o APK. Para login Google, Firestore e IA funcionarem no app instalado, adicione app/google-services.json ou o secret GOOGLE_SERVICES_JSON no GitHub.")
+              raise SystemExit(0)
+
+          clients = data.get("client")
+          if not isinstance(clients, list):
+              clients = []
+              data["client"] = clients
+
+          target = None
+          for entry in clients:
+              if not isinstance(entry, dict):
+                  continue
+              pkg = entry.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              if pkg == PACKAGE:
+                  target = entry
+                  break
+
+          modified = False
+          if target is None:
+              clients.append(make_client_entry())
+              modified = True
+              print(f"::warning::Entrada para o pacote {PACKAGE} não encontrada em app/google-services.json; adicionando placeholder temporário para compilar o APK.")
+          else:
+              oauth_clients = target.get("oauth_client")
+              if not isinstance(oauth_clients, list):
+                  oauth_clients = []
+                  target["oauth_client"] = oauth_clients
+              has_web_client = any(
+                  isinstance(c, dict) and c.get("client_type") == 3 and bool(c.get("client_id"))
+                  for c in oauth_clients
+              )
+              if not has_web_client:
+                  oauth_clients.append({"client_id": PLACEHOLDER_CLIENT_ID, "client_type": 3})
+                  modified = True
+                  print("::warning::app/google-services.json não contém oauth_client com client_type=3 (default_web_client_id). Adicionando placeholder temporário para compilar; ative o Google Sign-In no Firebase e atualize o arquivo para login real.")
+
+          if source != "repository" or modified:
+              path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+          print(f"app/google-services.json validado (origem: {source}, ajustado: {modified}).")
+          PY
+
       - name: Configurar cache do Gradle
         uses: gradle/actions/setup-gradle@v4
 
@@ -90,9 +207,11 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x ./gradlew
+          rm -rf app/build/generated/res/processDebugGoogleServices
           ./gradlew :app:assembleDebug \
             --no-daemon \
             --no-configuration-cache \
+            --no-build-cache \
             --stacktrace \
             -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" \
             -Dorg.gradle.workers.max=2
